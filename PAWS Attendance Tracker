@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Calculator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        .hidden { display: none !important; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .log-entry { animation: fadeIn 0.3s ease-out; margin-bottom: 4px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans">
+
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-10 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="bg-indigo-600 text-white p-1.5 rounded-lg">
+                    <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                </div>
+                <h1 class="font-bold text-xl text-gray-800">PAWS <span class="text-indigo-600">Attendance Tracker</span></h1>
+            </div>
+            <button id="downloadBtn" class="hidden flex items-center gap-2 text-sm font-medium text-green-700 bg-green-50 hover:bg-green-100 px-4 py-2 rounded-lg transition-colors border border-green-200">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                Download Results
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 py-8 pb-20">
+        
+        <div id="uploadSection" class="max-w-2xl mx-auto mt-10 transition-all duration-300">
+            <div class="bg-white p-8 rounded-xl shadow-lg border border-indigo-100">
+                <div class="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="upload" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-lg font-bold text-gray-900 text-center mb-2">Upload Attendance Files</h3>
+                <p class="text-gray-500 mb-6 text-sm text-center">Format: <strong>Name, Code, Points</strong></p>
+                
+                <div class="space-y-4">
+                    <!-- Upload New Attendance -->
+                    <div class="bg-indigo-50 p-5 rounded-lg border border-indigo-200">
+                        <p class="text-xs text-indigo-600 mb-3">Upload today's attendance CSV or Excel file</p>
+                        <div class="relative group mb-3">
+                            <input type="file" id="fileInput" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept=".csv,.xlsx,.xls">
+                            <button class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-3 px-6 rounded-lg transition-colors shadow-md flex items-center justify-center gap-2">
+                                <i data-lucide="upload" class="w-5 h-5"></i>
+                                Select Attendance File
+                            </button>
+                        </div>
+                        <button id="downloadSampleBtn" class="w-full bg-white hover:bg-gray-50 text-indigo-600 border border-indigo-200 font-medium py-2 px-4 rounded-lg transition-colors text-sm flex items-center justify-center gap-2">
+                            <i data-lucide="file-down" class="w-4 h-4"></i>
+                            Download Sample CSV
+                        </button>
+                    </div>
+                    
+                    <div class="bg-emerald-50 p-4 rounded-lg border border-emerald-200">
+                        <p class="text-xs text-emerald-800">
+                            ✅ <strong>Auto-Save Enabled:</strong> Your data is automatically saved in browser storage. Students missing from new uploads are automatically marked as Present (10 points).
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="statusLog" class="mt-6 p-4 bg-gray-900 text-green-400 font-mono text-xs rounded-lg shadow-inner h-48 overflow-y-auto hidden">
+                <div class="text-gray-500 border-b border-gray-700 pb-2 mb-2">SYSTEM LOG</div>
+                <div id="logContent"></div>
+            </div>
+        </div>
+
+        <div id="dashboardSection" class="hidden space-y-6">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-indigo-500">
+                    <div class="text-xs font-bold text-gray-400 uppercase">Students</div>
+                    <div class="text-2xl font-bold text-gray-900 mt-1" id="statCount">0</div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
+                    <div class="text-xs font-bold text-gray-400 uppercase">Average</div>
+                    <div class="text-2xl font-bold text-gray-900 mt-1" id="statAvg">0</div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-green-500">
+                    <div class="text-xs font-bold text-gray-400 uppercase">Highest</div>
+                    <div class="text-2xl font-bold text-gray-900 mt-1" id="statMax">0</div>
+                </div>
+                 <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-orange-500">
+                    <div class="text-xs font-bold text-gray-400 uppercase">Lowest</div>
+                    <div class="text-2xl font-bold text-gray-900 mt-1" id="statMin">0</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col md:flex-row gap-4 justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                <div class="relative w-full md:w-96">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4"></i>
+                    <input type="text" id="searchInput" placeholder="Search student name..." 
+                        class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="flex gap-2">
+                    <button id="clearBtn" class="text-sm text-red-500 hover:text-red-700 font-medium px-4 py-2 border border-red-200 rounded-lg hover:bg-red-50 transition-colors">
+                        Clear All Data
+                    </button>
+                    <button onclick="location.reload()" class="text-sm text-gray-500 hover:text-gray-700 font-medium px-4 py-2">
+                        Reset
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden border border-gray-200">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 border-b border-gray-200">
+                            <tr>
+                                <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Rank</th>
+                                <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Student Name</th>
+                                <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">PAWS Tier</th>
+                                <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Attendance %</th>
+                                <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-right">Total Points</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resultsBody" class="divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-gradient-to-br from-indigo-50 to-blue-50 rounded-xl shadow-sm border border-indigo-200 p-6 mt-6">
+                <h3 class="text-lg font-bold text-indigo-900 mb-4 flex items-center gap-2">
+                    <i data-lucide="award" class="w-5 h-5"></i>
+                    PAWS Tier Distribution
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="bg-gradient-to-br from-yellow-400 to-yellow-500 text-white p-4 rounded-lg shadow-md">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i data-lucide="trophy" class="w-5 h-5"></i>
+                            <div class="text-xs font-bold uppercase">Gold (95-100%)</div>
+                        </div>
+                        <div class="text-3xl font-bold" id="goldCount">0</div>
+                        <div class="text-xs opacity-90 mt-1">Outstanding</div>
+                    </div>
+                    <div class="bg-gradient-to-br from-gray-400 to-gray-500 text-white p-4 rounded-lg shadow-md">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i data-lucide="medal" class="w-5 h-5"></i>
+                            <div class="text-xs font-bold uppercase">Silver (87-94%)</div>
+                        </div>
+                        <div class="text-3xl font-bold" id="silverCount">0</div>
+                        <div class="text-xs opacity-90 mt-1">Strong</div>
+                    </div>
+                    <div class="bg-gradient-to-br from-orange-600 to-orange-700 text-white p-4 rounded-lg shadow-md">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i data-lucide="star" class="w-5 h-5"></i>
+                            <div class="text-xs font-bold uppercase">Bronze (80-86%)</div>
+                        </div>
+                        <div class="text-3xl font-bold" id="bronzeCount">0</div>
+                        <div class="text-xs opacity-90 mt-1">Developing</div>
+                    </div>
+                    <div class="bg-gradient-to-br from-green-600 to-green-700 text-white p-4 rounded-lg shadow-md">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i data-lucide="trending-up" class="w-5 h-5"></i>
+                            <div class="text-xs font-bold uppercase">Improvement (&lt;80%)</div>
+                        </div>
+                        <div class="text-3xl font-bold" id="improvementCount">0</div>
+                        <div class="text-xs opacity-90 mt-1">Growth Focused</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        const POINTS_MAP = {
+            "": 10, "P": 10, "H": 10, "F": 10, "N": 10, "DL": 10,
+            "ADM": 10, "NEX": 10,
+            "TEX": 8, "PEX": 8, "PEX-AE": 8,
+            "EDEX": 7,
+            "AEX": 5, "M": 5, "B": 5, "T": 5, "1": 5,
+            "RO": 5, "K1": 5, "CRT": 5, "OSF": 5, "GR": 5,
+            "PUX": 3, "TUX": 3, "EDUX": 3,
+            "NM": 0, "AU": 0, "BUS": 0, "Y": 0,
+            "ISS": 0, "S": 0, "R": 0, "EXP": 0, "I": 0
+        };
+
+        let allHistoricalData = [];
+        let totalsData = [];
+        let allStudentNames = new Set();
+        let studentAttendanceRecords = {};
+        let isLoading = false;
+        let storageAvailable = false;
+        
+        const fileInput = document.getElementById('fileInput');
+        const logContent = document.getElementById('logContent');
+        const statusLog = document.getElementById('statusLog');
+
+        function normalizeName(name) {
+            if (!name) return '';
+            return name.toString().trim().toLowerCase().replace(/\s+/g, ' ');
+        }
+
+        function log(msg, type="info") {
+            statusLog.classList.remove('hidden');
+            const div = document.createElement('div');
+            div.className = "log-entry";
+            div.style.color = type === "error" ? "#f87171" : "#4ade80";
+            div.textContent = `> ${msg}`;
+            logContent.appendChild(div);
+            logContent.scrollTop = logContent.scrollHeight;
+        }
+
+        async function checkStorage() {
+            // Use localStorage as fallback for standalone app
+            try {
+                if (typeof window.storage !== 'undefined') {
+                    await window.storage.get('test-key');
+                    storageAvailable = true;
+                    log('✅ Persistent storage available');
+                    return true;
+                }
+            } catch (error) {
+                console.log('Storage check:', error);
+            }
+            
+            // Fallback to localStorage for standalone/local usage
+            try {
+                localStorage.setItem('test', 'test');
+                localStorage.removeItem('test');
+                storageAvailable = 'localStorage';
+                log('✅ Using browser localStorage');
+                return true;
+            } catch (e) {
+                storageAvailable = false;
+                log('ℹ️ Session-only mode active');
+                return false;
+            }
+        }
+
+        async function loadSavedData() {
+            if (!storageAvailable || isLoading) return;
+            isLoading = true;
+            
+            try {
+                let histData, recordsData;
+                
+                if (storageAvailable === 'localStorage') {
+                    histData = localStorage.getItem('attendance-historical-data');
+                    recordsData = localStorage.getItem('attendance-records');
+                    
+                    if (histData) {
+                        allHistoricalData = JSON.parse(histData);
+                    }
+                    if (recordsData) {
+                        studentAttendanceRecords = JSON.parse(recordsData);
+                    }
+                } else {
+                    const result = await window.storage.get('attendance-historical-data');
+                    const recordsResult = await window.storage.get('attendance-records');
+                    
+                    if (result && result.value) {
+                        allHistoricalData = JSON.parse(result.value);
+                    }
+                    if (recordsResult && recordsResult.value) {
+                        studentAttendanceRecords = JSON.parse(recordsResult.value);
+                    }
+                }
+                
+                if (allHistoricalData.length > 0) {
+                    allHistoricalData.forEach(row => {
+                        allStudentNames.add(normalizeName(row.Name));
+                    });
+                    
+                    recalculateTotals();
+                    showDashboard();
+                    log(`✅ Loaded ${allHistoricalData.length} historical records`);
+                }
+            } catch (error) {
+                log('⚠️ Could not load saved data', 'error');
+            } finally {
+                isLoading = false;
+            }
+        }
+
+        async function saveData() {
+            if (!storageAvailable || isLoading) return true;
+            isLoading = true;
+            
+            try {
+                if (storageAvailable === 'localStorage') {
+                    localStorage.setItem('attendance-historical-data', JSON.stringify(allHistoricalData));
+                    localStorage.setItem('attendance-records', JSON.stringify(studentAttendanceRecords));
+                } else {
+                    await window.storage.set('attendance-historical-data', JSON.stringify(allHistoricalData));
+                    await window.storage.set('attendance-records', JSON.stringify(studentAttendanceRecords));
+                }
+                log(`✅ Saved ${allHistoricalData.length} records`);
+                return true;
+            } catch (error) {
+                log('⚠️ Could not save data', 'error');
+                return false;
+            } finally {
+                isLoading = false;
+            }
+        }
+
+        async function clearAllData() {
+            if (!confirm('Are you sure you want to clear all attendance data?')) return;
+            
+            isLoading = true;
+            try {
+                if (storageAvailable === 'localStorage') {
+                    localStorage.removeItem('attendance-historical-data');
+                    localStorage.removeItem('attendance-records');
+                } else if (storageAvailable) {
+                    await window.storage.delete('attendance-historical-data');
+                    await window.storage.delete('attendance-records');
+                }
+                
+                allHistoricalData = [];
+                totalsData = [];
+                allStudentNames.clear();
+                studentAttendanceRecords = {};
+                
+                document.getElementById('dashboardSection').classList.add('hidden');
+                document.getElementById('uploadSection').classList.remove('hidden');
+                document.getElementById('downloadBtn').classList.add('hidden');
+                fileInput.value = '';
+                
+                log('✅ All data cleared');
+            } catch (error) {
+                log('⚠️ Error clearing data', 'error');
+            } finally {
+                isLoading = false;
+            }
+        }
+
+        function parseCSV(text) {
+            const lines = text.trim().split('\n');
+            const data = [];
+            
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+                
+                const row = [];
+                let currentField = '';
+                let inQuotes = false;
+                
+                for (let j = 0; j < line.length; j++) {
+                    const char = line[j];
+                    
+                    if (char === '"') {
+                        inQuotes = !inQuotes;
+                    } else if (char === ',' && !inQuotes) {
+                        row.push(currentField.trim());
+                        currentField = '';
+                    } else {
+                        currentField += char;
+                    }
+                }
+                row.push(currentField.trim());
+                
+                if (i === 0) continue;
+                
+                if (row.length >= 2) {
+                    data.push({
+                        Name: row[0] || 'Unknown',
+                        Code: (row[1] || '').toUpperCase()
+                    });
+                }
+            }
+            
+            return data;
+        }
+
+        function parseAttendanceFile(file, callback) {
+            const fileName = file.name.toLowerCase();
+            
+            if (fileName.endsWith('.csv')) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    try {
+                        const data = parseCSV(event.target.result);
+                        callback(data);
+                    } catch (error) {
+                        log('⚠️ Error processing CSV: ' + error.message, 'error');
+                    }
+                };
+                reader.readAsText(file);
+            } else if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    try {
+                        const data = new Uint8Array(event.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+                        
+                        const parsedData = [];
+                        for (let i = 1; i < jsonData.length; i++) {
+                            const row = jsonData[i];
+                            if (row[0]) {
+                                parsedData.push({
+                                    Name: row[0] || 'Unknown',
+                                    Code: (row[1] || '').toString().toUpperCase()
+                                });
+                            }
+                        }
+                        callback(parsedData);
+                    } catch (error) {
+                        log('⚠️ Error processing Excel: ' + error.message, 'error');
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        }
+
+        async function processData(data) {
+            const uploadDate = new Date().toLocaleDateString();
+            const studentsInUpload = new Set();
+            
+            const newData = data.map(row => {
+                const normalizedName = normalizeName(row.Name);
+                studentsInUpload.add(normalizedName);
+                allStudentNames.add(normalizedName);
+                
+                if (!studentAttendanceRecords[normalizedName]) {
+                    studentAttendanceRecords[normalizedName] = [];
+                }
+                studentAttendanceRecords[normalizedName].push(row.Code || '');
+                
+                return {
+                    Date: uploadDate,
+                    Name: row.Name,
+                    Code: row.Code || '',
+                    Points: POINTS_MAP[row.Code] !== undefined ? POINTS_MAP[row.Code] : 0
+                };
+            });
+            
+            // Mark missing students as Present
+            allStudentNames.forEach(normalizedName => {
+                if (!studentsInUpload.has(normalizedName)) {
+                    const displayName = normalizedName
+                        .split(' ')
+                        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                        .join(' ');
+                    
+                    if (!studentAttendanceRecords[normalizedName]) {
+                        studentAttendanceRecords[normalizedName] = [];
+                    }
+                    studentAttendanceRecords[normalizedName].push('P');
+                    
+                    newData.push({
+                        Date: uploadDate,
+                        Name: displayName,
+                        Code: 'P',
+                        Points: 10
+                    });
+                }
+            });
+            
+            allHistoricalData = [...allHistoricalData, ...newData];
+            
+            if (storageAvailable) {
+                await saveData();
+            } else {
+                log(`✅ Processed ${newData.length} new records (session only)`);
+            }
+            
+            const unknownCodes = [...new Set(
+                newData
+                    .filter(row => row.Code && POINTS_MAP[row.Code] === undefined)
+                    .map(row => row.Code)
+            )];
+            
+            if (unknownCodes.length > 0) {
+                log(`⚠️ Unknown codes (0 points): ${unknownCodes.join(', ')}`, 'error');
+            }
+            
+            recalculateTotals();
+            showDashboard();
+        }
+
+        function recalculateTotals() {
+            const totalsMap = {};
+            const nameMapping = {};
+            
+            allHistoricalData.forEach(row => {
+                const normalizedName = normalizeName(row.Name);
+                
+                if (!nameMapping[normalizedName]) {
+                    nameMapping[normalizedName] = row.Name;
+                }
+                
+                if (!totalsMap[normalizedName]) {
+                    totalsMap[normalizedName] = 0;
+                }
+                totalsMap[normalizedName] += row.Points;
+            });
+            
+            totalsData = [];
+            
+            allStudentNames.forEach(normalizedName => {
+                const totalPts = totalsMap[normalizedName] || 0;
+                const displayName = nameMapping[normalizedName] || 
+                    normalizedName.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+                
+                totalsData.push({ 
+                    Name: displayName,
+                    NormalizedName: normalizedName,
+                    Points: totalPts
+                });
+            });
+            
+            totalsData.sort((a, b) => b.Points - a.Points);
+            renderTable(totalsData);
+        }
+
+        function showDashboard() {
+            document.getElementById('uploadSection').classList.add('hidden');
+            document.getElementById('dashboardSection').classList.remove('hidden');
+            document.getElementById('downloadBtn').classList.remove('hidden');
+            
+            const uniqueStudents = new Set(totalsData.map(d => d.NormalizedName));
+            const total = uniqueStudents.size;
+            const points = totalsData.map(d => d.Points);
+            const avg = total > 0 ? (points.reduce((a,b)=>a+b,0)/total).toFixed(1) : 0;
+            const max = total > 0 ? Math.max(...points) : 0;
+            const min = total > 0 ? Math.min(...points) : 0;
+            
+            document.getElementById('statCount').innerText = total;
+            document.getElementById('statAvg').innerText = avg;
+            document.getElementById('statMax').innerText = max;
+            document.getElementById('statMin').innerText = min;
+        }
+
+        function calculateTier(attendancePercent) {
+            if (attendancePercent >= 95) {
+                return { 
+                    name: 'Gold', 
+                    color: 'bg-yellow-400 text-yellow-900', 
+                    icon: '🏆',
+                    excelColor: 'FFD700'
+                };
+            } else if (attendancePercent >= 87) {
+                return { 
+                    name: 'Silver', 
+                    color: 'bg-gray-300 text-gray-900', 
+                    icon: '🥈',
+                    excelColor: 'C0C0C0'
+                };
+            } else if (attendancePercent >= 80) {
+                return { 
+                    name: 'Bronze', 
+                    color: 'bg-orange-600 text-white', 
+                    icon: '🥉',
+                    excelColor: 'CD7F32'
+                };
+            } else {
+                return { 
+                    name: 'Improvement', 
+                    color: 'bg-green-600 text-white', 
+                    icon: '📈',
+                    excelColor: '48BB78'
+                };
+            }
+        }
+
+        function calculateAttendancePercent(normalizedName) {
+            const records = studentAttendanceRecords[normalizedName] || [];
+            const totalDays = records.length;
+            
+            if (totalDays === 0) return 100;
+            
+            const presentCodes = ["", "P", "H", "F", "N", "DL", "ADM", "NEX"];
+            const presentDays = records.filter(code => presentCodes.includes(code)).length;
+            
+            return Math.round((presentDays / totalDays) * 100);
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('resultsBody');
+            tbody.innerHTML = '';
+            
+            const uniqueStudents = {};
+            data.forEach(student => {
+                if (!uniqueStudents[student.NormalizedName]) {
+                    uniqueStudents[student.NormalizedName] = student;
+                }
+            });
+            
+            const uniqueData = Object.values(uniqueStudents);
+            const tierCounts = { Gold: 0, Silver: 0, Bronze: 0, Improvement: 0 };
+            
+            uniqueData.forEach((student, index) => {
+                const attendancePercent = calculateAttendancePercent(student.NormalizedName);
+                const tier = calculateTier(attendancePercent);
+                tierCounts[tier.name]++;
+                
+                let colorClass = "bg-gray-100 text-gray-800";
+                if(student.Points >= 90) colorClass = "bg-green-100 text-green-800";
+                else if(student.Points >= 70) colorClass = "bg-blue-100 text-blue-800";
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-50 transition-colors";
+                tr.innerHTML = `
+                    <td class="px-6 py-4 text-sm text-gray-400 font-mono">#${index + 1}</td>
+                    <td class="px-6 py-4 text-sm font-bold text-gray-700">${student.Name}</td>
+                    <td class="px-6 py-4 text-sm">
+                        <span class="px-3 py-1 rounded-full text-xs font-bold ${tier.color}">
+                            ${tier.icon} ${tier.name}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm font-semibold text-gray-700"
